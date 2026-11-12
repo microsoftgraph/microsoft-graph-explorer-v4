@@ -78,6 +78,8 @@ describe('AutoComplete', () => {
     runQuery: jest.fn()
   };
 
+  afterEach(() => jest.restoreAllMocks());
+
   it('renders input with current URL from store', () => {
     renderWithProviders(<AutoComplete {...defaultProps} />);
     const input = screen.getByLabelText('Query Sample Input');
@@ -205,6 +207,119 @@ describe('AutoComplete', () => {
       </ValidationContext.Provider>
     );
     expect(screen.getByText('Invalid URL')).toBeInTheDocument();
+  });
+
+  it.each(['', 'invalid'])('associates the displayed error for %p and clears it on correction', async (invalidUrl) => {
+    const { ValidationContext } = require('../../../../services/context/validation-context/ValidationContext');
+    jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(10000);
+    let error = '';
+    const validation = {
+      validate: jest.fn((url: string) => {
+        error = url === 'https://graph.microsoft.com/v1.0/me' ? '' : 'Invalid URL';
+      }),
+      get error() { return error; }
+    };
+    const props = { contentChanged: jest.fn(), runQuery: jest.fn() };
+    renderWithProviders(
+      <ValidationContext.Provider value={validation}>
+        <AutoComplete {...props} />
+      </ValidationContext.Provider>
+    );
+
+    const input = screen.getByLabelText('Query Sample Input');
+    expect(input.tagName).toBe('INPUT');
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(input).not.toHaveAttribute('aria-describedby');
+
+    fireEvent.change(input, { target: { value: invalidUrl } });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Invalid URL');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-describedby', alert.id);
+    expect(document.getElementById(alert.id)).toBe(alert);
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(props.contentChanged).toHaveBeenCalledWith(invalidUrl);
+    expect(props.runQuery).toHaveBeenCalledWith(invalidUrl);
+
+    fireEvent.change(input, { target: { value: 'https://graph.microsoft.com/v1.0/me' } });
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(input).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('does not expose a hidden error while autocomplete is pending', () => {
+    const { ValidationContext } = require('../../../../services/context/validation-context/ValidationContext');
+    renderWithProviders(
+      <ValidationContext.Provider value={{ validate: jest.fn(), error: 'Invalid URL' }}>
+        <AutoComplete {...defaultProps} />
+      </ValidationContext.Provider>,
+      { preloadedState: { autoComplete: { data: null, pending: true } } }
+    );
+
+    const input = screen.getByLabelText('Query Sample Input');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(input).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('describes a warning without marking the URL invalid', async () => {
+    const { ValidationContext } = require('../../../../services/context/validation-context/ValidationContext');
+    renderWithProviders(
+      <ValidationContext.Provider value={{ validate: jest.fn(), error: 'Possible error in URL', isValid: true }}>
+        <AutoComplete {...defaultProps} />
+      </ValidationContext.Provider>
+    );
+    const input = screen.getByLabelText('Query Sample Input');
+    const alert = await screen.findByRole('alert');
+    expect(input).toHaveAttribute('aria-describedby', alert.id);
+    expect(input).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('associates the displayed error with the multiline URL field', async () => {
+    const { ValidationContext } = require('../../../../services/context/validation-context/ValidationContext');
+    const width = jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(0);
+    try {
+      renderWithProviders(
+        <ValidationContext.Provider value={{ validate: jest.fn(), error: 'Invalid URL' }}>
+          <AutoComplete {...defaultProps} />
+        </ValidationContext.Provider>
+      );
+      const input = screen.getByLabelText('Query Sample Input');
+      expect(input.tagName).toBe('TEXTAREA');
+      const alert = await screen.findByRole('alert');
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(input).toHaveAttribute('aria-describedby', alert.id);
+    } finally {
+      width.mockRestore();
+    }
+  });
+
+  it('associates the error only after suggestions are dismissed', async () => {
+    const { ValidationContext } = require('../../../../services/context/validation-context/ValidationContext');
+    const suggestionsModule = require('../../../../../modules/suggestions');
+    suggestionsModule.getSuggestions.mockReturnValue(['users', 'me']);
+    try {
+      renderWithProviders(
+        <ValidationContext.Provider value={{ validate: jest.fn(), error: 'Invalid URL' }}>
+          <AutoComplete {...defaultProps} />
+        </ValidationContext.Provider>,
+        { preloadedState: { autoComplete: { data: { url: '/me', version: 'v1.0' }, pending: false } } }
+      );
+
+      const input = screen.getByLabelText('Query Sample Input');
+      expect(screen.getByTestId('suggestions-list')).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(input).not.toHaveAttribute('aria-invalid');
+      expect(input).not.toHaveAttribute('aria-describedby');
+
+      fireEvent.keyDown(input, { key: 'Escape' });
+      const alert = await screen.findByRole('alert');
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(input).toHaveAttribute('aria-describedby', alert.id);
+    } finally {
+      suggestionsModule.getSuggestions.mockReturnValue([]);
+    }
   });
 
   it('calls contentChanged with updated value on blur', () => {
