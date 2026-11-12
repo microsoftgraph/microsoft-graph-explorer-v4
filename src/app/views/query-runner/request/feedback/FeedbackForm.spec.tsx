@@ -17,6 +17,7 @@ const mockFloodgateGetEngine = jest.fn().mockReturnValue({
 const mockFloodgateInitialize = jest.fn().mockResolvedValue(undefined);
 const mockShowCustomSurvey = jest.fn().mockResolvedValue(undefined);
 const mockSetUiStrings = jest.fn();
+const mockDispatch = jest.fn();
 
 const mockFloodgateObject = {
   initOptions: null as any,
@@ -40,7 +41,7 @@ jest.mock('@ms-ofb/officebrowserfeedbacknpm/scripts/app/Configuration/IInitOptio
 }));
 
 jest.mock('../../../../../store', () => ({
-  useAppDispatch: () => jest.fn(),
+  useAppDispatch: () => mockDispatch,
   useAppSelector: (selector: any) => selector({
     profile: { user: { id: '1', displayName: 'User', profileType: 'MSA', ageGroup: 'adult' } }
   })
@@ -162,7 +163,10 @@ describe('FeedbackForm component', () => {
   });
 
   it('onDismiss callback dispatches success when submitted=true', async () => {
-    const onDismissSurvey = jest.fn();
+    const { setQueryResponseStatus } = require('../../../../services/slices/query-status.slice');
+    const launcher = document.createElement('button');
+    document.body.appendChild(launcher);
+    const onDismissSurvey = jest.fn(() => launcher.focus());
     render(
       <FeedbackForm activated={false} onDismissSurvey={onDismissSurvey} onDisableSurvey={jest.fn()} />
     );
@@ -173,7 +177,16 @@ describe('FeedbackForm component', () => {
     act(() => {
       onDismiss('campaign-123', true);
     });
-    expect(onDismissSurvey).toHaveBeenCalled();
+    expect(setQueryResponseStatus).toHaveBeenCalledWith({
+      status: 'Submitted Successfully',
+      statusText: 'Graph Explorer Feedback',
+      ok: true,
+      messageBarType: 'success'
+    });
+    expect(mockDispatch).toHaveBeenCalledTimes(1);
+    expect(onDismissSurvey).toHaveBeenCalledTimes(1);
+    expect(launcher).toHaveFocus();
+    launcher.remove();
   });
 
   it('onDismiss callback calls onDismissSurvey when submitted=false', async () => {
@@ -189,6 +202,7 @@ describe('FeedbackForm component', () => {
       onDismiss('campaign-123', false);
     });
     expect(onDismissSurvey).toHaveBeenCalled();
+    expect(mockDispatch).not.toHaveBeenCalled();
   });
 
   it('onDismiss tracks telemetry for NPS campaign', async () => {
