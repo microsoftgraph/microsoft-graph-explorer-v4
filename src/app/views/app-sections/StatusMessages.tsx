@@ -15,6 +15,8 @@ const intentMap: { [key: string]: MessageBarIntent } = {
   'success': 'success'
 };
 
+export const ANNOUNCEMENT_DELAY_MS = 1000;
+
 const StatusMessages = () => {
   const dispatch = useAppDispatch();
   const queryRunnerStatus = useAppSelector((state) => state.queryRunnerStatus);
@@ -32,8 +34,9 @@ const StatusMessages = () => {
 
     // Read the rendered message so links, translations and additional details match the visible text.
     const message = bodyRef.current?.textContent || '';
-    // Separate clearing and insertion so identical results are announced again, after feedback focus returns.
-    const timeout = setTimeout(() => setAnnouncement(message), 100);
+    // Insert after clearing, once focus changes (e.g. closing the feedback survey) have been spoken,
+    // so screen readers don't drop the message and identical results are announced again.
+    const timeout = setTimeout(() => setAnnouncement(message), ANNOUNCEMENT_DELAY_MS);
     return () => clearTimeout(timeout);
   }, [queryRunnerStatus, hasStatus]);
 

@@ -18,7 +18,7 @@ import { renderWithProviders } from '../../../test-utils';
 import queryStatusReducer, { clearQueryStatus, setQueryResponseStatus } from '../../services/slices/query-status.slice';
 import sampleQueryReducer from '../../services/slices/sample-query.slice';
 import { IStatus } from '../../../types/status';
-import StatusMessages from './StatusMessages';
+import StatusMessages, { ANNOUNCEMENT_DELAY_MS } from './StatusMessages';
 
 describe('StatusMessages', () => {
   it('renders empty div when no status', () => {
@@ -174,7 +174,7 @@ describe('StatusMessages', () => {
         store,
         region: screen.getByRole('status'),
         update: (status: IStatus) => act(() => { store.dispatch(setQueryResponseStatus(status)); }),
-        announce: () => act(() => { jest.advanceTimersByTime(100); })
+        announce: () => act(() => { jest.advanceTimersByTime(ANNOUNCEMENT_DELAY_MS); })
       };
     };
 
@@ -215,6 +215,10 @@ describe('StatusMessages', () => {
       for (const status of [success, { ...success }, error, { ...error }, success]) {
         update(status);
         expect(region).toBeEmptyDOMElement();
+        act(() => { jest.advanceTimersByTime(ANNOUNCEMENT_DELAY_MS - 1); });
+        expect(region).toBeEmptyDOMElement();
+        act(() => { jest.advanceTimersByTime(1); });
+        expect(region.textContent).toBe(`${status.statusText} - ${status.status}`);
         announce();
         expect(region.textContent).toBe(`${status.statusText} - ${status.status}`);
       }
