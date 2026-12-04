@@ -6,32 +6,19 @@ jest.mock('../../../telemetry', () => ({
 jest.mock('../../../modules/authentication', () => ({
   authenticationWrapper: { getAccount: jest.fn(), getToken: jest.fn(), logIn: jest.fn(), consentToScopes: jest.fn() }
 }));
-jest.mock('../common/message-display/MessageDisplay', () => {
-  return {
-    __esModule: true,
-    default: (props: any) => (
-      <div data-testid="message-display">
-        {props.message}
-        {props.onSetQuery && (
-          <button
-            data-testid="set-query-link"
-            onClick={() => props.onSetQuery('https://graph.microsoft.com/v1.0/me/messages.')}
-          >
-            link
-          </button>
-        )}
-      </div>
-    )
-  };
-});
 jest.mock('../../utils/translate-messages', () => ({
   translateMessage: (msg: string) => msg
 }));
 
 import React from 'react';
-import { screen, fireEvent } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { screen, fireEvent, act } from '@testing-library/react';
+import { configureStore } from '@reduxjs/toolkit';
 import { renderWithProviders } from '../../../test-utils';
-import StatusMessages from './StatusMessages';
+import queryStatusReducer, { clearQueryStatus, setQueryResponseStatus } from '../../services/slices/query-status.slice';
+import sampleQueryReducer from '../../services/slices/sample-query.slice';
+import { IStatus } from '../../../types/status';
+import StatusMessages, { ANNOUNCEMENT_DELAY_MS } from './StatusMessages';
 
 describe('StatusMessages', () => {
   it('renders empty div when no status', () => {
@@ -60,8 +47,7 @@ describe('StatusMessages', () => {
         }
       }
     });
-    expect(screen.getByTestId('message-display')).toBeTruthy();
-    expect(screen.getByTestId('message-display').textContent).toContain('OK');
+    expect(screen.getByRole('group').textContent).toContain('OK');
   });
 
   it('renders with duration', () => {
@@ -132,7 +118,7 @@ describe('StatusMessages', () => {
         }
       }
     });
-    expect(screen.getByTestId('message-display')).toBeTruthy();
+    expect(screen.getByRole('group')).toBeTruthy();
   });
 
   it('renders with info intent', () => {
@@ -145,7 +131,7 @@ describe('StatusMessages', () => {
         }
       }
     });
-    expect(screen.getByTestId('message-display')).toBeTruthy();
+    expect(screen.getByRole('group')).toBeTruthy();
   });
 
   it('renders with error intent', () => {
@@ -158,21 +144,120 @@ describe('StatusMessages', () => {
         }
       }
     });
-    expect(screen.getByTestId('message-display')).toBeTruthy();
+    expect(screen.getByRole('group')).toBeTruthy();
   });
 
   it('calls setQuery when a link is clicked in MessageDisplay', () => {
     renderWithProviders(<StatusMessages />, {
       preloadedState: {
         queryRunnerStatus: {
-          status: 200,
+          status: 'See [messages](https://graph.microsoft.com/v1.0/me/messages.)',
           statusText: 'OK',
           messageBarType: 'success'
         }
       }
     });
-    const link = screen.getByTestId('set-query-link');
+    const link = screen.getByText('messages');
     fireEvent.click(link);
     // setQuery strips trailing dot and dispatches setSampleQuery
+  });
+
+  describe('live announcements', () => {
+    const success: IStatus = { status: 200, statusText: 'OK', messageBarType: 'success' };
+    const error: IStatus = { status: 400, statusText: 'Bad Request', messageBarType: 'error' };
+    const setup = () => {
+      const store = configureStore({
+        reducer: { queryRunnerStatus: queryStatusReducer, sampleQuery: sampleQueryReducer }
+      });
+      renderWithProviders(<StatusMessages />, { store });
+      return {
+        store,
+        region: screen.getByRole('status'),
+        update: (status: IStatus) => act(() => { store.dispatch(setQueryResponseStatus(status)); }),
+        announce: () => act(() => { jest.advanceTimersByTime(ANNOUNCEMENT_DELAY_MS); })
+      };
+    };
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('keeps one empty, nonfocusable live region mounted before and after results', () => {
+      const { region, update, announce } = setup();
+      expect(region).toHaveAttribute('aria-live', 'polite');
+      expect(region).toHaveAttribute('aria-atomic', 'true');
+      expect(region).not.toHaveAttribute('tabindex');
+      expect(region).toBeEmptyDOMElement();
+      update(success);
+      announce();
+      expect(screen.getAllByRole('status')).toEqual([region]);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(region).toHaveTextContent('OK - 200');
+    });
+
+    it.each<[string, IStatus]>([
+      ['success', success], ['error', error],
+      ['warning', { ...error, messageBarType: 'warning' }],
+      ['info', { ...success, messageBarType: 'info' }]
+    ])('announces %s results without changing focus', (_intent, status) => {
+      const { region, update, announce } = setup();
+      const focused = document.createElement('button');
+      document.body.appendChild(focused);
+      focused.focus();
+      update(status);
+      announce();
+      expect(region.textContent).toBe(`${status.statusText} - ${status.status}`);
+      expect(focused).toHaveFocus();
+      focused.remove();
+    });
+
+    it('announces replacements in both directions and repeated identical results', () => {
+      const { region, update, announce } = setup();
+      for (const status of [success, { ...success }, error, { ...error }, success]) {
+        update(status);
+        expect(region).toBeEmptyDOMElement();
+        act(() => { jest.advanceTimersByTime(ANNOUNCEMENT_DELAY_MS - 1); });
+        expect(region).toBeEmptyDOMElement();
+        act(() => { jest.advanceTimersByTime(1); });
+        expect(region.textContent).toBe(`${status.statusText} - ${status.status}`);
+        announce();
+        expect(region.textContent).toBe(`${status.statusText} - ${status.status}`);
+      }
+    });
+
+    it('reads the rendered text, including link labels, duration, permissions and hint', () => {
+      const { region, update, announce } = setup();
+      update({
+        status: 403, statusText: 'Forbidden', messageBarType: 'error',
+        duration: 150, hint: 'Check permissions'
+      });
+      announce();
+      expect(region.textContent).toBe(
+        'Forbidden - 403 - 150 millisecondsconsent to scopesmodify permissionstabCheck permissions'
+      );
+      update({ ...success, status: 'See [documentation](https://example.com)' });
+      announce();
+      expect(region.textContent).toBe('OK - See documentation');
+      expect(region.querySelector('a, button')).toBeNull();
+      expect(region.textContent).not.toContain('**');
+    });
+
+    it('cancels stale announcements, clears on dismiss and never announces whitespace', () => {
+      const { region, store, update, announce } = setup();
+      update(success);
+      update(error);
+      announce();
+      expect(region.textContent).toBe('Bad Request - 400');
+      fireEvent.click(screen.getByRole('button', { name: 'dismiss' }));
+      expect(store.getState().queryRunnerStatus).toBeNull();
+      expect(region).toBeEmptyDOMElement();
+      expect(screen.queryByRole('group')).not.toBeInTheDocument();
+      update(success);
+      act(() => { store.dispatch(clearQueryStatus()); });
+      announce();
+      expect(region).toBeEmptyDOMElement();
+      update({ ...success, status: '  ' });
+      announce();
+      expect(region).toBeEmptyDOMElement();
+    });
   });
 });
