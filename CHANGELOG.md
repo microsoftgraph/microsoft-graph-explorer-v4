@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [11.2.1](https://github.com/microsoftgraph/microsoft-graph-explorer-v4/compare/v11.2.0...v11.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* associate URL validation messages with input ([#4110](https://github.com/microsoftgraph/microsoft-graph-explorer-v4/issues/4110)) ([e8d2426](https://github.com/microsoftgraph/microsoft-graph-explorer-v4/commit/e8d242628f7ab5131cafde07199df1d0893e2492))
+
 ## [11.2.0](https://github.com/microsoftgraph/microsoft-graph-explorer-v4/compare/v11.1.12...v11.2.0) (2026-11-05)
 
 
