@@ -127,6 +127,17 @@ describe('History component', () => {
     ...overrides
   });
 
+  const revealItemActionsTrigger = async (itemText = '/v1.0/me') => {
+    await waitFor(() => {
+      expect(screen.getByText('today')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText('today').closest('[role="treeitem"]') as HTMLElement);
+    const leafTreeItem = (await screen.findByText(itemText)).closest('[role="treeitem"]') as HTMLElement;
+    // Tree item actions only render while the item is hovered or focused
+    fireEvent.mouseOver(leafTreeItem);
+    return screen.findByRole('button', { name: 'More actions' });
+  };
+
   it('categorizes items as today, yesterday, and older', async () => {
     const items = [
       makeItem({
@@ -570,8 +581,27 @@ describe('History component', () => {
     expect(telemetry.trackEvent).toHaveBeenCalled();
   });
 
+  it('gives the item action menu trigger an accessible name that matches its tooltip', async () => {
+    const items = [makeItem({ index: 0, createdAt: uniqueTimestamp(0, '10:00:00.000Z') })];
+    renderWithProviders(<History />, {
+      preloadedState: { history: items, collections: { collections: [], saved: false } }
+    });
+    const moreActionsBtn = await revealItemActionsTrigger();
+    expect(moreActionsBtn).toHaveAttribute('aria-haspopup', 'menu');
+
+    fireEvent.pointerEnter(moreActionsBtn);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('More actions');
+
+    fireEvent.click(moreActionsBtn);
+    expect(await screen.findByRole('menuitem', { name: 'Export' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+    expect(moreActionsBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
   it('item action menu Export button exports single item', async () => {
     const { exportQuery, createHarEntry, generateHar } = require('./har-utils');
+    jest.clearAllMocks();
     const items = [
       makeItem({
         index: 0, createdAt: uniqueTimestamp(0, '10:00:00.000Z'),
@@ -581,32 +611,16 @@ describe('History component', () => {
     renderWithProviders(<History />, {
       preloadedState: { history: items, collections: { collections: [], saved: false } }
     });
-    await waitFor(() => {
-      expect(screen.getByText('today')).toBeInTheDocument();
-    });
-    const groupItem = screen.getByText('today').closest('[role="treeitem"]');
-    if (groupItem) { fireEvent.click(groupItem); }
-    await waitFor(() => {
-      expect(screen.getByText('/v1.0/me')).toBeInTheDocument();
-    });
-    // Click the more actions button on the leaf item
-    const leafTreeItem = screen.getByText('/v1.0/me').closest('[role="treeitem"]');
-    const moreBtn = leafTreeItem?.querySelector('button:not([aria-label])') ||
-      Array.from(leafTreeItem?.querySelectorAll('button') || []).find(b => !b.getAttribute('aria-label'));
-    if (moreBtn) {
-      fireEvent.click(moreBtn);
-      await waitFor(() => {
-        expect(screen.getByText('Export')).toBeInTheDocument();
-      });
-      fireEvent.click(screen.getByText('Export'));
-      expect(createHarEntry).toHaveBeenCalled();
-      expect(generateHar).toHaveBeenCalled();
-      expect(exportQuery).toHaveBeenCalled();
-    }
+    fireEvent.click(await revealItemActionsTrigger());
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export' }));
+    expect(createHarEntry).toHaveBeenCalled();
+    expect(generateHar).toHaveBeenCalled();
+    expect(exportQuery).toHaveBeenCalledTimes(1);
   });
 
   it('item action menu Delete button deletes single item', async () => {
     const { historyCache } = require('../../../../modules/cache/history-utils');
+    jest.clearAllMocks();
     const items = [
       makeItem({
         index: 0, createdAt: uniqueTimestamp(0, '10:00:00.000Z'),
@@ -616,32 +630,9 @@ describe('History component', () => {
     renderWithProviders(<History />, {
       preloadedState: { history: items, collections: { collections: [], saved: false } }
     });
-    await waitFor(() => {
-      expect(screen.getByText('today')).toBeInTheDocument();
-    });
-    const groupItem = screen.getByText('today').closest('[role="treeitem"]');
-    if (groupItem) { fireEvent.click(groupItem); }
-    await waitFor(() => {
-      expect(screen.getByText('/v1.0/me')).toBeInTheDocument();
-    });
-    const leafTreeItem = screen.getByText('/v1.0/me').closest('[role="treeitem"]');
-    const moreBtn = leafTreeItem?.querySelector('button:not([aria-label])') ||
-      Array.from(leafTreeItem?.querySelectorAll('button') || []).find(b => !b.getAttribute('aria-label'));
-    if (moreBtn) {
-      fireEvent.click(moreBtn);
-      await waitFor(() => {
-        // There might be multiple "Delete" texts - one in group header, one in menu
-        const deleteItems = screen.getAllByText('Delete');
-        expect(deleteItems.length).toBeGreaterThan(0);
-      });
-      // Click the Delete menu item (last one should be the menu item)
-      const deleteItems = screen.getAllByText('Delete');
-      const menuDelete = deleteItems.find(el => el.closest('[role="menuitem"]'));
-      if (menuDelete) {
-        fireEvent.click(menuDelete);
-        expect(historyCache.removeHistoryData).toHaveBeenCalled();
-      }
-    }
+    fireEvent.click(await revealItemActionsTrigger());
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    expect(historyCache.removeHistoryData).toHaveBeenCalledTimes(1);
   });
 
   it('renders multiple items sorted by createdAt DESC', async () => {
