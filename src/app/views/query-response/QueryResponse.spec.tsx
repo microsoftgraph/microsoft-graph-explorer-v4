@@ -20,7 +20,8 @@ jest.mock('../../utils/translate-messages', () => ({
 }));
 
 import React from 'react';
-import { screen } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithProviders } from '../../../test-utils';
 import QueryResponse from './QueryResponse';
 
@@ -30,8 +31,18 @@ describe('QueryResponse', () => {
     expect(screen.getAllByTestId('pivot-items').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('renders expand button', () => {
+  it('gives the expand button a descriptive name that matches its tooltip', async () => {
     renderWithProviders(<QueryResponse />);
-    expect(screen.queryByLabelText('Expand')).toBeDefined();
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Expand response' }));
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Expand response');
+  });
+
+  it('opens the expanded response in a named dialog', () => {
+    renderWithProviders(<QueryResponse />);
+    fireEvent.click(screen.getByRole('button', { name: 'Expand response' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Response area expanded' });
+    expect(within(dialog).getByTestId('pivot-items')).toBeInTheDocument();
   });
 });
