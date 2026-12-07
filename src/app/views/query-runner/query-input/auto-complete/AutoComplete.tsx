@@ -11,7 +11,8 @@ import {
   Input,
   Textarea,
   Text,
-  makeStyles
+  makeStyles,
+  useId
 } from '@fluentui/react-components';
 
 import { useAppDispatch, useAppSelector } from '../../../../../store';
@@ -85,6 +86,8 @@ function AutoComplete(props: IAutoCompleteProps) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [backSpacing, setBackspacing] = useState<boolean>(false);
   const [descriptionError, setDescriptionError] = useState<string>('');
+  const errorId = useId('query-url-error');
+  const showError = !!descriptionError && !shouldShowSuggestions && !autoCompletePending;
 
   const focusRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -356,6 +359,8 @@ function AutoComplete(props: IAutoCompleteProps) {
           <Textarea
             value={queryUrl}
             aria-label={translateMessage('Query Sample Input')}
+            aria-invalid={showError && !validation.isValid || undefined}
+            aria-describedby={showError ? errorId : undefined}
             className={`${classes.autoInput} ${classes.noResize}`}
             style={{ minHeight: '32px', paddingRight: '60px' }}
             autoComplete="off"
@@ -373,6 +378,8 @@ function AutoComplete(props: IAutoCompleteProps) {
         <Input
           value={queryUrl}
           aria-label={translateMessage('Query Sample Input')}
+          aria-invalid={showError && !validation.isValid || undefined}
+          aria-describedby={showError ? errorId : undefined}
           className={classes.autoInput}
           type="text"
           autoComplete="off"
@@ -383,8 +390,8 @@ function AutoComplete(props: IAutoCompleteProps) {
         />
       )}
 
-      {descriptionError && !shouldShowSuggestions && !autoCompletePending && (
-        <Text size={200}>
+      {showError && (
+        <Text id={errorId} role="alert" size={200}>
           {descriptionError}
         </Text>
       )}
