@@ -61,18 +61,18 @@ const PivotItemsDialog = () => {
 
   return (
     <div>
-      <Tooltip content={translateMessage('Expand')} relationship='label'>
+      <Tooltip content={translateMessage('Expand response')} relationship='label'>
         <Button
           appearance='transparent'
           icon={<ExpandUpLeftRegular />}
-          aria-label={translateMessage('Expand')}
+          aria-label={translateMessage('Expand response')}
           className={styles.dialogBtn}
           {...restoreFocusTargetAttribute}
           onClick={() => setOpen(true)}
         />
       </Tooltip>
       <Dialog open={open} onOpenChange={(_event, data) => setOpen(data.open)}>
-        <DialogSurface className={styles.dialog}>
+        <DialogSurface className={styles.dialog} aria-label={translateMessage('Response area expanded')}>
           <DialogBody>
             <DialogContent className={styles.dialogContent}>
               <GetPivotItems />
