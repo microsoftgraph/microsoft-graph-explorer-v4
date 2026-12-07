@@ -462,12 +462,19 @@ const HistoryItemActionMenu = (props: HistoryItemActionMenuProps)=>{
   }
   return <Menu>
     <MenuTrigger disableButtonEnhancement>
-      <Button
-        tabIndex={0}
-        appearance='subtle'
-        icon={<MoreHorizontal20Regular />}
-        className={historyStyles.button}
-      ></Button>
+      <Tooltip
+        withArrow
+        content={translateMessage('More actions')}
+        relationship='label'
+      >
+        <Button
+          aria-label={translateMessage('More actions')}
+          tabIndex={0}
+          appearance='subtle'
+          icon={<MoreHorizontal20Regular />}
+          className={historyStyles.button}
+        ></Button>
+      </Tooltip>
     </MenuTrigger>
 
     <MenuPopover>
